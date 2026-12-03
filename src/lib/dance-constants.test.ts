@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dancerRole, findDanceRoleColumn } from './dance-constants'
+import { REGEX_DANCE_PAID, dancerRole, findDanceRoleColumn } from './dance-constants'
 import { detectSheetType } from './google-document-util/detect-sheet-type'
 import { PRESETS } from './presets'
 
@@ -40,5 +40,14 @@ describe('preset-specific dancer list roles', () => {
 		expect(dancerRole('Leader', config)).toBe('follow')
 		expect(dancerRole('Either', config)).toBe('both')
 		expect(dancerRole('리더', config)).toBe('lead')
+	})
+
+	it('matches payment confirmation column titles without matching sender name', () => {
+		for (const title of ['입금확인', '입금여부', '입금완료', '입금', ' 입금 ', 'Paid', 'Payment']) {
+			expect(REGEX_DANCE_PAID.test(title)).toBe(true)
+		}
+		for (const title of ['입금자명', "입금자명 / The sender's name", '1열']) {
+			expect(REGEX_DANCE_PAID.test(title)).toBe(false)
+		}
 	})
 })

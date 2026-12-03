@@ -5,6 +5,7 @@ import utc from 'dayjs/plugin/utc'
 import type { ResultGoogleSheet } from '#lib/google-document-util/types.js'
 import { isErr } from 'wellcrafted/result'
 import { gg } from '@leftium/gg'
+import { REGEX_NUMERIC, resolveSheetHeaders } from './sheet-headers.js'
 
 dayjs.extend(relativeTime)
 dayjs.extend(isBetween)
@@ -82,36 +83,25 @@ export function adjustColumnLengths({ extra, columns, rows }: SheetDataPipe) {
 
 export function extractColumnHeaders({ extra, columns, rows }: SheetDataPipe) {
 	if (rows.length) {
-		// Header rows have the most non-empty, non-numeric cells (text labels).
-		// This avoids picking a data row that happens to be wider due to
-		// manually-added numeric values in trailing columns.
-		// NOTE: duplicated in detect-sheet-type.ts (server-side) — keep in sync.
-		const textCellCount = (row: SheetDataPipe['rows'][number]) =>
-			row.filter((cell) => cell.value && !REGEX_NUMERIC.test(cell.value)).length
+		const { headerRowIndex, titles } = resolveSheetHeaders(rows)
 
-		let titleRowIndex = 0
-		for (const [ri, row] of rows.entries()) {
-			if (textCellCount(row) > textCellCount(rows[titleRowIndex])) {
-				titleRowIndex = ri
-			}
+		columns = titles.map((title) => makeColumn({ title }))
+
+		// Strip preamble rows above the header (e.g. staff lists, summary totals) and the header itself
+		rows = rows.slice(headerRowIndex + 1)
+
+		// Remove (partial) copies of header rows appearing later in the body
+		const nonEmptyTitles = titles.filter((t) => t.trim())
+		if (nonEmptyTitles.length >= 3) {
+			rows = rows.filter(
+				(row) => row.filter((cell) => cell.value && nonEmptyTitles.includes(cell.value)).length < 3,
+			)
 		}
-
-		columns = rows[titleRowIndex].map((cell, ci) =>
-			makeColumn({ title: cell.value || rows[0]?.[ci]?.value || '' }),
-		)
-
-		// Strip preamble rows above the header (e.g. staff lists, summary totals)
-		rows = rows.slice(titleRowIndex)
-
-		// Remove (partial) copies of header rows
-		const columnTitles = columns.map((column) => column.title)
-		rows = rows.filter((row) => row.filter((cell) => columnTitles.includes(cell.value)).length < 3)
 	}
 
 	return { extra, columns, rows }
 }
 
-const REGEX_NUMERIC = /^[0-9-.,/: ]*$/
 export function adjustColumnTypes({ extra, columns, rows }: SheetDataPipe) {
 	gg.time('⏱️ sheet-pipeline:adjustColumnTypes')
 	for (const row of rows) {
