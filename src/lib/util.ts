@@ -27,14 +27,23 @@ function getTimezoneOffset(timeZone: string): number {
 }
 
 /**
- * Simple string hash (djb2) → 32-bit unsigned integer.
+ * String hash (djb2 + Murmur3 fmix32 finalizer) → 32-bit unsigned integer.
+ * The finalizer provides full bit avalanche so short keys sharing a common
+ * prefix (e.g. `songSlot + '\0sitout\0' + shortName`) don't cluster in the
+ * upper bits.
  */
 export function hashString(str: string): number {
 	let hash = 5381
 	for (let i = 0; i < str.length; i++) {
 		hash = ((hash << 5) + hash + str.charCodeAt(i)) >>> 0
 	}
-	return hash
+	// Murmur3 32-bit finalizer (fmix32)
+	hash ^= hash >>> 16
+	hash = Math.imul(hash, 0x85ebca6b)
+	hash ^= hash >>> 13
+	hash = Math.imul(hash, 0xc2b2ae35)
+	hash ^= hash >>> 16
+	return hash >>> 0
 }
 
 /** Pool sizes per role (lead/follow use 1-indexed image numbers; both uses 0-indexed into bothPool). */

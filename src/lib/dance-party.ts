@@ -745,9 +745,11 @@ export function buildDanceUnits(
 		const followerScore = computePriority(follower, timestamps, config.weights)
 		const priorityScore = Math.max(leaderScore, followerScore)
 
-		// Assign a both-image from the paired pool, avoiding duplicates
+		// Assign a both-image from the paired pool, avoiding duplicates.
+		// Reset the bag once exhausted so repeats stay evenly balanced.
 		const imageNum = assignUniqueImage(songSlot, unitKey, PAIRED_POOL, usedPairImages)
 		usedPairImages.add(imageNum)
+		if (usedPairImages.size >= PAIRED_POOL.length) usedPairImages.clear()
 
 		units.push({
 			type: 'pair',
@@ -764,11 +766,13 @@ export function buildDanceUnits(
 		const unitKey = buildUnitKey([solo])
 		const priorityScore = computePriority(solo, timestamps, config.weights)
 
-		// Solo image: lead images 1-6, follow images 1-6 (deduped per role)
+		// Solo image: lead images 1-6, follow images 1-6 (deduped per role).
+		// Reset the bag once exhausted so repeats stay evenly balanced.
 		const role = solo.role === 'lead' || solo.role === 'unknown' ? 'lead' : 'follow'
 		const usedPool = role === 'lead' ? usedLeadImages : usedFollowImages
 		const imageNum = assignUniqueImage(songSlot, unitKey, SOLO_POOL, usedPool)
 		usedPool.add(imageNum)
+		if (usedPool.size >= SOLO_POOL.length) usedPool.clear()
 
 		units.push({
 			type: 'solo',
