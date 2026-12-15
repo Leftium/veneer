@@ -130,7 +130,7 @@ export const PRESETS: Record<string, Preset> = {
 		title: '일나블 가요발라드 댄스파티🎆',
 		defaultFormId: 'f.1FAIpQLScKYdzK9YoIHR3Hh3G1ZNJTlfbwXAoPLOVlZULrFUhyUSitQw',
 		defaultSheetId: 's.1xFzHYjkqxhSb-M5L4vYS99M9mQszm5QcJ0O8vx9GS6g',
-		headerImage: null,
+		headerImage: '/dance_night.gif',
 		headerColor: '#0b4474',
 		headerHeight: '100px',
 		headerTextColor: 'white',
