@@ -82,6 +82,8 @@
 			display: flex;
 			flex-wrap: wrap;
 			justify-content: center;
+			column-gap: $size-2;
+			text-align: center;
 			font-size: 188%;
 
 			dance-floor-wrap {
@@ -121,6 +123,9 @@
 
 				fi-info {
 					flex-shrink: 1;
+					min-width: 0;
+					word-break: keep-all;
+					overflow-wrap: anywhere;
 
 					white-space: wrap;
 

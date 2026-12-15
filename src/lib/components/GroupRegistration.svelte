@@ -509,14 +509,16 @@
 
 	// Left border accent — pulled into parent padding so inputs align with non-grouped fields.
 	// Global forms.scss sets fieldset { width: 100% }, so negative margin shifts the box
-	// without growing it. We override width to compensate.
+	// without growing it. We override width to compensate, capping the inset to the parent
+	// gutter so the accent border never clips off-screen on narrow/scaled viewports.
 	// Net content shift: -margin + border + padding = 0.
 	.group-registration > fieldset,
 	.members-group fieldset {
+		--accent-inset: clamp(0px, var(--content-padding-inline, #{$size-7}) - 3px, #{$size-2});
 		border-left: 3px solid var(--app-border-color);
-		margin-left: calc(-1 * ($size-2 + 3px));
-		padding-left: $size-2;
-		width: calc(100% + $size-2 + 3px);
+		margin-left: calc(-1 * (var(--accent-inset) + 3px));
+		padding-left: var(--accent-inset);
+		width: calc(100% + var(--accent-inset) + 3px);
 		margin-bottom: $size-2;
 	}
 
@@ -526,9 +528,11 @@
 
 	.group-header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		padding-inline: $size-3;
+		gap: $size-1;
+		padding-inline: clamp($size-px-2, 3vw, $size-3);
 		margin-bottom: 0;
 	}
 

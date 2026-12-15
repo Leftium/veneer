@@ -638,7 +638,10 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 
 		h1 {
 			margin-bottom: $size-2;
+			padding-inline: clamp($size-px-2, 4vw, $size-5);
 			text-align: center;
+			word-break: keep-all;
+			overflow-wrap: anywhere;
 		}
 
 		d-footer,
@@ -651,9 +654,10 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 		}
 
 		d-footer {
+			--footer-padding-inline: clamp(#{$size-px-2}, 4vw, #{$size-5});
 			min-height: $size-13;
 			padding-block: $size-3;
-			padding-inline: $size-5;
+			padding-inline: var(--footer-padding-inline);
 			background-color: var(--app-card-section-bg);
 			border-top: 1px solid var(--app-muted-border-color);
 			overflow-x: clip;
@@ -696,7 +700,7 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			padding: $size-1 $size-4;
+			padding: $size-1 clamp($size-px-2, 3vw, $size-4);
 
 			// Button bar: no rounding by default, round only the ends
 			border-radius: 0;
@@ -766,7 +770,7 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 	d-main {
 		// Notification box sits outside swiper, needs its own padding
 		& > div {
-			padding-inline: $size-5;
+			padding-inline: clamp($size-px-2, 4vw, $size-5);
 		}
 
 		// This prevents a scrolling context from forming,
@@ -811,8 +815,9 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 	}
 
 	content {
+		--content-padding-inline: clamp(#{$size-px-2}, 4vw, #{$size-7});
 		display: block;
-		padding-inline: $size-7;
+		padding-inline: var(--content-padding-inline);
 		max-width: $size-content-3;
 		margin-inline: auto;
 	}
@@ -824,12 +829,15 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 	.footer-dance-party {
 		display: block;
 		margin-block: $size-3;
-		margin-inline: calc(-1 * $size-5);
+		margin-inline: calc(-1 * var(--footer-padding-inline, #{$size-5}));
 		margin-bottom: calc(-1 * $size-3);
 	}
 
 	.markdown {
+		container-type: inline-size;
 		margin-top: $size-2;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
 		:global {
 			h1 {
 				text-align: center;
@@ -844,15 +852,16 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 			}
 
 			img {
-				border-radius: $size-9;
+				border-radius: min($size-9, 12cqi);
 				//border-bottom-left-radius: $size-1;
 				//border-top-right-radius: $size-1;
-				border-top-left-radius: $size-2;
-				border-bottom-right-radius: $size-2;
+				border-top-left-radius: min($size-2, 3cqi);
+				border-bottom-right-radius: min($size-2, 3cqi);
 			}
 
 			// Bilingual collapsible content
 			details {
+				container-type: inline-size;
 				margin-block: $size-3;
 				border: 1px solid var(--app-muted-border-color, #dcdcdc);
 				border-radius: $radius-2;
@@ -874,25 +883,25 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 			// Render definition lists as simple table:
 			dl {
 				display: grid;
-				grid-template-columns: max-content 1fr;
+				grid-template-columns: fit-content(40cqi) minmax(0, 1fr);
 				max-width: 100%;
 				width: fit-content;
 				margin-block: $size-2;
 				margin-inline: auto;
-				padding: 0;
-				padding-inline: $size-5;
+				padding: 0 clamp(0px, 2cqi, $size-5);
 
 				dt,
 				dd {
 					margin: 0;
 					padding: $size-2 0;
+					min-width: 0;
 				}
 
 				dt {
 					font-weight: $font-weight-7;
 					text-align: right;
 					align-self: start;
-					padding-right: $size-3;
+					padding-right: clamp($size-px-2, 3cqi, $size-3);
 				}
 
 				dt:first-of-type,
@@ -907,6 +916,32 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 				dt,
 				dt + dd {
 					border-top: 1px solid #dcdcdc;
+				}
+			}
+
+			// Stack definition list when space is very tight (narrow viewport and/or large text scale)
+			@container (max-inline-size: 14.5em) {
+				dl {
+					grid-template-columns: minmax(0, 1fr);
+					width: 100%;
+					padding-inline: 0;
+					text-align: center;
+					text-wrap: balance;
+
+					dt {
+						text-align: center;
+						padding-right: 0;
+						padding-bottom: $size-1;
+					}
+
+					dd {
+						grid-column: 1;
+						padding-top: 0;
+					}
+
+					dt + dd {
+						border-top: none;
+					}
 				}
 			}
 		}
@@ -990,7 +1025,7 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 	d-footer {
 		content {
 			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 			grid-template-rows: repeat(20, auto);
 			column-gap: $size-3;
 		}
@@ -1049,6 +1084,7 @@ ${!isDanceEvent ? '' : `춤으로 전하는 힐링 대화 (Healing Message with 
 			//font-weight: $font-weight-9;
 			//max-width: 22ch;
 			width: fit-content;
+			max-width: 100%;
 			text-align: center;
 
 			margin: auto;
