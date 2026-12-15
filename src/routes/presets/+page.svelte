@@ -11,6 +11,7 @@
 		{ name: 'btango-dj', domain: 'tangodj.btango.com', preset: 'btango-dj' },
 		{ name: 'vivimil', domain: 'vivimil.com', preset: 'vivimil' },
 		{ name: 'bbq', domain: 'bbq.leftium.com', preset: 'bbq' },
+		{ name: 'inb', domain: 'inb.leftium.com', preset: 'inb' },
 	]
 
 	// All domains from DOMAIN_PRESETS for dev helpers

@@ -4,10 +4,12 @@ import { Ok } from 'wellcrafted/result'
 import { PRESETS, type Preset } from '#lib/presets.js'
 import { getDancersFromSheetData } from '#lib/util.js'
 import { detectSheetType } from './detect-sheet-type.js'
+import { stripHidden } from './google-sheets.js'
 import {
 	addIndex,
 	adjustColumnLengths,
 	adjustColumnTypes,
+	applyDancerColumnLabels,
 	collectExtraDance,
 	extractColumnHeaders,
 	hidePhoneNumbers,
@@ -22,27 +24,35 @@ type TestCell = string | [string, number]
 
 function runPipeline(
 	rows: TestCell[][],
-	options: { dancerList?: Preset['dancerList']; mergeKeys?: string[] } = {},
+	options: {
+		dancerList?: Preset['dancerList']
+		mergeKeys?: string[]
+		hiddenColumns?: number[]
+		hiddenRows?: number[]
+	} = {},
 ) {
+	const baseSheet = {
+		type: 'sheet' as const,
+		documentId: 'test',
+		veneerId: null,
+		title: 'Test',
+		sheetTitle: 'Responses',
+		timeZone: 'UTC',
+		rows,
+		hiddenColumns: options.hiddenColumns ?? [],
+		hiddenRows: options.hiddenRows ?? [],
+	}
+	const sheet =
+		options.hiddenColumns?.length || options.hiddenRows?.length ? stripHidden(baseSheet) : baseSheet
+
 	return pipe(
-		makeRaw(
-			Ok({
-				type: 'sheet',
-				documentId: 'test',
-				veneerId: null,
-				title: 'Test',
-				sheetTitle: 'Responses',
-				timeZone: 'UTC',
-				rows,
-				hiddenColumns: [],
-				hiddenRows: [],
-			}),
-		),
+		makeRaw(Ok(sheet)),
 		extractColumnHeaders,
 		stripEmptyRows,
 		adjustColumnTypes,
 		adjustColumnLengths,
 		stripEmptyColumns,
+		applyDancerColumnLabels(options.dancerList),
 		hidePhoneNumbers,
 		padNumericRenders,
 		mergeDuplicateRows(options.mergeKeys),
@@ -414,5 +424,148 @@ describe('sheet header detection and preamble stripping', () => {
 		expect(dancersFrom(result).map(({ name, role }) => ({ name, role }))).toEqual([
 			{ name: 'Alice', role: 'lead' },
 		])
+	})
+
+	it('handles INB preset shape: hidden timestamp, blank name header, gender roles, and 희망곡이 wish', () => {
+		const rawRows: TestCell[][] = [
+			[
+				'타임스탬프',
+				'',
+				'성별을 알려주세요~',
+				'희망곡이 있으면 적어주세요.',
+				'잠깐!! 강습료 환불 및 강습이월 규정 확인 하셨나요?',
+				'추천인 또는 하고 싶은 말을 남겨주세요.',
+				'',
+			],
+			[['2026. 12. 15 오후 12:10:53', 1797304253000], '바니', '여성', '', '', '', ''],
+			[['2026. 12. 15 오후 12:18:08', 1797304688000], '세오', '여성', '', '', '', ''],
+			[['2026. 12. 15 오후 12:20:01', 1797304801000], '스카', '남성', '바람기억'],
+			[['2026. 12. 15 오후 12:35:07', 1797305707000], '바니', '여성', '너의모든순간'],
+		]
+		const hiddenColumns = [0, 4, 5]
+		const stripped = stripHidden({
+			type: 'sheet',
+			documentId: 'test',
+			veneerId: null,
+			title: '신청확인',
+			sheetTitle: '설문지 응답 시트1',
+			timeZone: 'Asia/Seoul',
+			rows: rawRows,
+			hiddenColumns,
+			hiddenRows: [],
+		})
+
+		expect(detectSheetType(stripped.rows, PRESETS.inb.dancerList, stripped.rowTimestamps)).toBe(
+			'dance-event',
+		)
+		expect(detectSheetType(stripped.rows, undefined, stripped.rowTimestamps)).toBeNull()
+
+		const result = runPipeline(rawRows, {
+			dancerList: PRESETS.inb.dancerList,
+			mergeKeys: PRESETS.inb.mergeKeys,
+			hiddenColumns,
+		})
+
+		expect(result.columns.map((c) => c.title)).toEqual([
+			'#',
+			'닉네임',
+			'성별을 알려주세요~',
+			'희망곡이 있으면 적어주세요.',
+		])
+		expect(result.extra).toMatchObject({
+			type: 'dance-event',
+			count: { total: 3, leaders: 1, follows: 2 },
+		})
+		expect(
+			dancersFrom(result).map(({ name, role, wish, ts }) => ({ name, role, wish, ts })),
+		).toEqual([
+			{ name: '스카', role: 'lead', wish: '바람기억', ts: 1797304801000 },
+			{ name: '세오', role: 'follow', wish: undefined, ts: 1797304688000 },
+			{ name: '바니', role: 'follow', wish: '너의모든순간', ts: 1797304253000 },
+		])
+	})
+
+	it('keeps INB preset working if organizer later adds a 닉네임 header', () => {
+		const rawRows: TestCell[][] = [
+			['타임스탬프', '닉네임', '성별을 알려주세요~', '희망곡이 있으면 적어주세요.', ''],
+			[['2026. 12. 15 오후 12:10:53', 1797304253000], '바니', '여성', '바람기억', 'note'],
+			[['2026. 12. 15 오후 12:20:01', 1797304801000], '바니', '여성', '새노래', 'note2'],
+		]
+		const result = runPipeline(rawRows, {
+			dancerList: PRESETS.inb.dancerList,
+			mergeKeys: PRESETS.inb.mergeKeys,
+			hiddenColumns: [0],
+		})
+		expect(result.columns.map((c) => c.title)).toEqual([
+			'#',
+			'닉네임',
+			'성별을 알려주세요~',
+			'희망곡이 있으면 적어주세요.',
+			'',
+		])
+		expect(dancersFrom(result).map(({ name, role, wish }) => ({ name, role, wish }))).toEqual([
+			{ name: '바니', role: 'follow', wish: '새노래' },
+		])
+	})
+
+	it('does not relabel an untitled column on a non-dance sheet under INB preset', () => {
+		const rows: TestCell[][] = [
+			['', '메모', '비고'],
+			['항목1', '내용A', '기타1'],
+			['항목1', '내용B', '기타2'],
+		]
+		const result = runPipeline(rows, {
+			dancerList: PRESETS.inb.dancerList,
+			mergeKeys: PRESETS.inb.mergeKeys,
+		})
+		expect(result.columns.map((c) => c.title)).toEqual(['#', '', '메모', '비고'])
+		expect(result.rows).toHaveLength(2)
+	})
+
+	it('supports a preset nameLabel that does not match REGEX_DANCE_NAME', () => {
+		const customConfig: Preset['dancerList'] = {
+			nameColumn: '',
+			nameLabel: '참가자',
+			roleColumn: '성별',
+			roles: { lead: ['남성'], follow: ['여성'] },
+		}
+		const rows: TestCell[][] = [
+			['', '성별', '비고'],
+			['바니', '여성', 'a'],
+			['스카', '남성', 'b'],
+		]
+		const result = runPipeline(rows, { dancerList: customConfig })
+		expect(result.columns.map((c) => c.title)).toEqual(['#', '참가자', '성별', '비고'])
+		expect(result.extra).toMatchObject({
+			type: 'dance-event',
+			count: { total: 2, leaders: 1, follows: 1 },
+		})
+	})
+
+	it('detects a multi-column header below a single-cell banner even with zero data rows', () => {
+		const rows: TestCell[][] = [['2026 Party'], ['Name', 'Role', 'Paid']]
+		expect(detectSheetType(rows)).toBe('dance-event')
+		const result = runPipeline(rows, { mergeKeys: PRESETS.base.mergeKeys })
+		expect(result.columns.map((c) => c.title)).toEqual(['#', 'Name', 'Role', 'Paid'])
+		expect(result.rows).toHaveLength(0)
+	})
+
+	it('does not leak a sparse hidden date column into rowTimestamps when a visible timestamp column exists', () => {
+		const stripped = stripHidden({
+			type: 'sheet',
+			documentId: 'test',
+			veneerId: null,
+			title: 'Test',
+			sheetTitle: 'Responses',
+			timeZone: 'UTC',
+			rows: [
+				['타임스탬프', '닉네임', '역할', '입금일'],
+				[['2026-12-15 12:00', 1797300000000], 'Alice', 'Leader', ['2026-12-16', 1797386400000]],
+				[['2026-12-15 12:05', 1797300300000], 'Bob', 'Follower', ''],
+			],
+			hiddenColumns: [3],
+			hiddenRows: [],
+		})
+		expect(stripped.rowTimestamps).toBeUndefined()
 	})
 })

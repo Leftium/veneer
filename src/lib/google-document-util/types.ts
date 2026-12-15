@@ -12,6 +12,7 @@ type GoogleSheetData = {
 	sheetTitle: string
 	timeZone: string
 	rows: (string | (string | number)[])[][]
+	rowTimestamps?: (number | null)[]
 	hiddenColumns: number[]
 	hiddenRows: number[]
 }

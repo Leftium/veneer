@@ -9,6 +9,24 @@ export const REGEX_DANCE_GROUP = /group|그룹|단체/i
 export const REGEX_DANCE_LEADER = /lead|리더|리드/i
 export const REGEX_DANCE_FOLLOW = /follow|팔뤄|팔로우|팔로워/i
 
+/** Shared server/client name-column selection; non-empty configured columns win, empty configured column acts as fallback. */
+export function findDanceNameColumn(titles: string[], config?: Preset['dancerList']): number {
+	if (config?.nameColumn !== undefined && config.nameColumn !== '') {
+		const configured = titles.findIndex((title) => title.trim() === config.nameColumn)
+		if (configured !== -1) return configured
+	}
+	const heuristic = titles.findIndex((title) => REGEX_DANCE_NAME.test(title))
+	if (heuristic !== -1) return heuristic
+	if (config?.nameLabel) {
+		const labeled = titles.findIndex((title) => title.trim() === config.nameLabel)
+		if (labeled !== -1) return labeled
+	}
+	if (config?.nameColumn === '') {
+		return titles.findIndex((title) => title.trim() === '')
+	}
+	return -1
+}
+
 /** Shared server/client role-column selection; configured columns win over heuristics. */
 export function findDanceRoleColumn(titles: string[], config?: Preset['dancerList']): number {
 	if (config) {
@@ -16,6 +34,15 @@ export function findDanceRoleColumn(titles: string[], config?: Preset['dancerLis
 		if (configured !== -1) return configured
 	}
 	return titles.findIndex((title) => REGEX_DANCE_ROLE.test(title))
+}
+
+/** Shared wish/cheer-column selection; configured substring match wins over heuristics. */
+export function findDanceWishColumn(titles: string[], config?: Preset['dancerList']): number {
+	if (config?.wishColumn) {
+		const configured = titles.findIndex((title) => title.includes(config.wishColumn!))
+		if (configured !== -1) return configured
+	}
+	return titles.findIndex((title) => REGEX_DANCE_WISH.test(title))
 }
 
 /** Map configured value labels first, falling back to ordinary dance-role labels. */

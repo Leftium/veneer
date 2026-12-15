@@ -97,7 +97,7 @@ async function preloadVeneerRoute(event: Parameters<Handle>[0]['event']): Promis
 	let firstFormImage: string | null = null
 
 	if (form) {
-		title = form.title
+		title = form.title?.trim() ? form.title : preset.title || ''
 		formHeaderImage = form.headerImageUrl ?? null
 
 		markedOgImage =
@@ -108,7 +108,7 @@ async function preloadVeneerRoute(event: Parameters<Handle>[0]['event']): Promis
 		firstFormImage =
 			form.fields.find((f) => f.type === 'IMAGE')?.imgUrl?.replace(/=w\d+$/i, '') ?? null
 	} else if (sheet) {
-		title = sheet.title
+		title = sheet.title?.trim() ? sheet.title : preset.title || ''
 	}
 
 	// Resolve header image (same priority as +layout.server.ts)

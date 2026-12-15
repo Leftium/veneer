@@ -274,7 +274,8 @@ export const load = async ({ cookies, locals, params, url }) => {
 		}
 	}
 
-	const title = isOk(form) ? form.data.title : isOk(sheet) ? sheet.data.title : ''
+	const docTitle = isOk(form) ? form.data.title : isOk(sheet) ? sheet.data.title : ''
+	const title = docTitle?.trim() ? docTitle : preset.title || ''
 	const bilingualTitle = splitBilingualLabel(title) ?? undefined
 
 	// Phase 3b: resolve headerImage after form is loaded
@@ -317,7 +318,9 @@ export const load = async ({ cookies, locals, params, url }) => {
 		sheet = Ok(stripHidden(sheet.data, allCols, allRows))
 	}
 
-	const sheetType = isOk(sheet) ? detectSheetType(sheet.data.rows, preset.dancerList) : null
+	const sheetType = isOk(sheet)
+		? detectSheetType(sheet.data.rows, preset.dancerList, sheet.data.rowTimestamps)
+		: null
 
 	// --- Compute visible tabs (unified: sheet type + info heuristic + preset/param overrides) ---
 	const infoLines = info.trimEnd().split('\n').length

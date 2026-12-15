@@ -31,12 +31,14 @@ export const DOMAIN_PRESETS: Record<string, string | null> = {
 	// Party site
 	'party.leftium.com': 'party',
 	'bbq.leftium.com': 'bbq',
+	'inb.leftium.com': 'inb',
 
 	// Veneer home — no preset, shows launcher
 	'veneer.leftium.com': null,
 }
 
 export interface Preset {
+	title?: string
 	tabs?: string[]
 	tabLabels?: Record<string, Record<string, string>>
 	defaultFormId?: string
@@ -52,8 +54,14 @@ export interface Preset {
 	 *  Rows with matching key values are merged (newest wins, oldest timestamp kept).
 	 *  If unset or empty, no merging is done. */
 	mergeKeys?: string[]
-	/** Optional mapping for categorizing a non-standard column as dancer roles. */
-	dancerList?: { roleColumn: string; roles: { lead: string[]; follow: string[] } }
+	/** Optional mapping for categorizing non-standard columns as dancer list fields. */
+	dancerList?: {
+		nameColumn?: string
+		nameLabel?: string
+		roleColumn: string
+		wishColumn?: string
+		roles: { lead: string[]; follow: string[] }
+	}
 }
 
 export const PRESETS: Record<string, Preset> = {
@@ -118,7 +126,24 @@ export const PRESETS: Record<string, Preset> = {
 		mergeKeys: ['name|닉네임'],
 		dancerList: { roleColumn: '성별', roles: { lead: ['남자'], follow: ['여자'] } },
 	},
-
+	inb: {
+		title: '일나블 가요발라드 댄스파티🎆',
+		defaultFormId: 'f.1FAIpQLScKYdzK9YoIHR3Hh3G1ZNJTlfbwXAoPLOVlZULrFUhyUSitQw',
+		defaultSheetId: 's.1xFzHYjkqxhSb-M5L4vYS99M9mQszm5QcJ0O8vx9GS6g',
+		headerImage: null,
+		headerColor: '#0b4474',
+		headerHeight: '100px',
+		headerTextColor: 'white',
+		headerImageFit: 'cover',
+		mergeKeys: ['name|닉네임'],
+		dancerList: {
+			nameColumn: '',
+			nameLabel: '닉네임',
+			roleColumn: '성별을 알려주세요~',
+			wishColumn: '희망곡이',
+			roles: { lead: ['남성'], follow: ['여성'] },
+		},
+	},
 	party: {
 		defaultFormId: 'g.DQszzU7SKC7U96hq7',
 		defaultSheetId: 's.1N8Rkj-CLJs_Kx6315odpH0Idnc6xwSQqTry-pCCB9ak',

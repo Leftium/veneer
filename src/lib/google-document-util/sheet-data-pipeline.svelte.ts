@@ -30,20 +30,43 @@ function makeCell(cell: Partial<SheetDataPipe['rows'][number][number]>) {
 	}
 }
 
+type SheetCell = {
+	value: string
+	ts: number | null
+	render: string
+}
+
+type SheetRow = SheetCell[] & {
+	_ts?: number | null
+	_groupIndex?: number
+	_isGroupMember?: boolean
+}
+
+function copyRowMeta(src: SheetRow, dst: SheetRow): SheetRow {
+	if (src._ts !== undefined) dst._ts = src._ts
+	if (src._groupIndex !== undefined) dst._groupIndex = src._groupIndex
+	if (src._isGroupMember !== undefined) dst._isGroupMember = src._isGroupMember
+	return dst
+}
+
 export function makeRaw(sheet: ResultGoogleSheet) {
 	gg.time('⏱️ sheet-pipeline:makeRaw')
 	if (isErr(sheet)) {
 		gg.timeEnd('⏱️ sheet-pipeline:makeRaw')
-		return { extra: { timeZone: 'utc' }, columns: [], rows: [] }
+		return { extra: { timeZone: 'utc' }, columns: [], rows: [] as SheetRow[] }
 	}
 
-	const rows = sheet.data.rows.map((row) =>
-		row.map((cell) => {
+	const rows: SheetRow[] = sheet.data.rows.map((row, ri) => {
+		const cells: SheetRow = row.map((cell) => {
 			const value = (Array.isArray(cell) ? cell[0] : cell) as string
 			const ts = Array.isArray(cell) && typeof cell[1] === 'number' ? (cell[1] as number) : null
 			return { value, ts, render: value }
-		}),
-	)
+		})
+		if (sheet.data.rowTimestamps) {
+			cells._ts = sheet.data.rowTimestamps[ri] ?? null
+		}
+		return cells
+	})
 
 	const maxColumns = Math.max(...rows.map((row) => row.length))
 
@@ -59,7 +82,7 @@ type SheetDataPipe = ReturnType<typeof makeRaw>
 
 export function addIndex({ extra, columns, rows }: SheetDataPipe) {
 	columns = [makeColumn({ title: '#' }), ...columns]
-	rows = rows.map((row, ri) => [makeCell({ value: `${ri + 1}` }), ...row])
+	rows = rows.map((row, ri) => copyRowMeta(row, [makeCell({ value: `${ri + 1}` }), ...row]))
 	return { extra, columns, rows }
 }
 
@@ -83,7 +106,10 @@ export function adjustColumnLengths({ extra, columns, rows }: SheetDataPipe) {
 
 export function extractColumnHeaders({ extra, columns, rows }: SheetDataPipe) {
 	if (rows.length) {
-		const { headerRowIndex, titles } = resolveSheetHeaders(rows)
+		const rowTimestamps = rows.some((r) => r._ts != null)
+			? rows.map((r) => r._ts ?? null)
+			: undefined
+		const { headerRowIndex, titles } = resolveSheetHeaders(rows, rowTimestamps)
 
 		columns = titles.map((title) => makeColumn({ title }))
 
@@ -146,7 +172,12 @@ export function hidePhoneNumbers({ extra, columns, rows }: SheetDataPipe) {
 }
 
 export function stripEmptyColumns({ extra, columns, rows }: SheetDataPipe) {
-	rows = rows.map((row) => row.filter((cell, ci) => columns[ci]?.lengthMax || columns[ci]?.title))
+	rows = rows.map((row) =>
+		copyRowMeta(
+			row,
+			row.filter((cell, ci) => columns[ci]?.lengthMax || columns[ci]?.title),
+		),
+	)
 	columns = columns.filter((col) => col.lengthMax || col.title)
 	return { extra, columns, rows }
 }
@@ -173,16 +204,37 @@ export function renderRelativeTimes({ extra, columns, rows }: SheetDataPipe) {
 }
 
 import {
+	findDanceNameColumn,
 	findDanceRoleColumn,
+	findDanceWishColumn,
 	dancerRole,
-	REGEX_DANCE_NAME,
-	REGEX_DANCE_WISH,
 	REGEX_DANCE_PAID,
 	REGEX_DANCE_GROUP,
 } from '#lib/dance-constants.js'
 
 import { parse as parseGroupMembers } from '#lib/group-registration/serialization.js'
 import type { Preset } from '#lib/presets.js'
+
+function applyNameLabel(columns: SheetDataPipe['columns'], nameIdx: number, nameLabel?: string) {
+	if (!nameLabel || nameIdx === -1 || columns[nameIdx]?.title.trim() !== '') return columns
+	return columns.map((col, i) => (i === nameIdx ? { ...col, title: nameLabel } : col))
+}
+
+/**
+ * Fill in a configured fallback label (e.g. '닉네임') when a preset maps an
+ * untitled column as the dancer name column. Runs before duplicate merging so
+ * standard `mergeKeys` and row-detail labels work consistently.
+ */
+export function applyDancerColumnLabels(config?: Preset['dancerList']) {
+	return ({ extra, columns, rows }: SheetDataPipe) => {
+		if (!config?.nameLabel) return { extra, columns, rows }
+		const titles = columns.map((c) => c.title)
+		if (findDanceRoleColumn(titles, config) === -1) return { extra, columns, rows }
+		const nameIdx = findDanceNameColumn(titles, config)
+		columns = applyNameLabel(columns, nameIdx, config.nameLabel)
+		return { extra, columns, rows }
+	}
+}
 
 /**
  * Factory that returns a pipeline transform to merge rows with duplicate key values.
@@ -279,6 +331,11 @@ export function mergeDuplicateRows(mergeKeys?: string[]) {
 					}
 					// If newValue is blank, keep existing[c] unchanged
 				}
+
+				// Preserve oldest hidden-column timestamp when merging duplicate rows
+				if (row._ts != null && (existing._ts == null || row._ts < existing._ts)) {
+					existing._ts = row._ts
+				}
 			}
 		}
 
@@ -290,14 +347,12 @@ export function mergeDuplicateRows(mergeKeys?: string[]) {
 export function collectExtraDance(config?: Preset['dancerList']) {
 	return ({ extra, columns, rows }: SheetDataPipe) => {
 		gg.time('⏱️ sheet-pipeline:collectExtraDance')
+		const titles = columns.map((c) => c.title)
 		const ci = {
-			role: findDanceRoleColumn(
-				columns.map((c) => c.title),
-				config,
-			),
-			name: columns.findIndex((c) => REGEX_DANCE_NAME.test(c.title)),
+			role: findDanceRoleColumn(titles, config),
+			name: findDanceNameColumn(titles, config),
 			paid: columns.findIndex((c) => REGEX_DANCE_PAID.test(c.title)),
-			wish: columns.findIndex((c) => REGEX_DANCE_WISH.test(c.title)),
+			wish: findDanceWishColumn(titles, config),
 			group: columns.findIndex((c) => REGEX_DANCE_GROUP.test(c.title)),
 		}
 
@@ -305,6 +360,8 @@ export function collectExtraDance(config?: Preset['dancerList']) {
 			gg.timeEnd('⏱️ sheet-pipeline:collectExtraDance')
 			return { extra, columns, rows }
 		}
+
+		columns = applyNameLabel(columns, ci.name, config?.nameLabel)
 
 		// Reverse rows so newest registrations appear first
 		rows = rows.reverse()
@@ -366,7 +423,7 @@ function expandGroupMembers(
 
 		if (members.length === 0) {
 			// Solo registration — no group data
-			const taggedRow = [...row] as any
+			const taggedRow = copyRowMeta(row, [...row])
 			taggedRow._groupIndex = entryCounter++
 			taggedRow._isGroupMember = false
 			expanded.push(taggedRow)
@@ -378,7 +435,7 @@ function expandGroupMembers(
 		const primaryName = row[ci.name]?.value || ''
 
 		// Tag the primary row
-		const taggedPrimary = [...row] as any
+		const taggedPrimary = copyRowMeta(row, [...row])
 		taggedPrimary._groupIndex = gIdx
 		taggedPrimary._isGroupMember = false
 		expanded.push(taggedPrimary)
@@ -388,7 +445,10 @@ function expandGroupMembers(
 		let childNum = 0
 		for (const member of members) {
 			childNum++
-			const childRow = row.map((cell) => ({ ...cell })) as any
+			const childRow = copyRowMeta(
+				row,
+				row.map((cell) => ({ ...cell })),
+			)
 
 			// Derive name for unnamed members from primary
 			const displayName = member.name || `${primaryName} +${childNum}`

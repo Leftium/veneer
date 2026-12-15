@@ -63,7 +63,10 @@ function isHeaderCellEcho(
  * Ignores timestamped data rows as header candidates and prefers a refined
  * secondary header row above the data when organizers summarize or rename columns.
  */
-export function resolveSheetHeaders(rows: HeaderCellLike[][]): {
+export function resolveSheetHeaders(
+	rows: HeaderCellLike[][],
+	rowTimestamps?: (number | null)[],
+): {
 	headerRowIndex: number
 	titles: string[]
 } {
@@ -71,6 +74,10 @@ export function resolveSheetHeaders(rows: HeaderCellLike[][]): {
 
 	// Restrict header candidates to rows before the timestamped data section.
 	const tsCounts: number[] = []
+	let maxCols = 0
+	for (let ri = 0; ri < rows.length; ri++) {
+		if (rows[ri].length > maxCols) maxCols = rows[ri].length
+	}
 	for (let ri = 1; ri < rows.length; ri++) {
 		for (let ci = 0; ci < rows[ri].length; ci++) {
 			if (rows[ri][ci]?.ts != null && rows[0]?.[ci]?.ts == null) {
@@ -79,9 +86,22 @@ export function resolveSheetHeaders(rows: HeaderCellLike[][]): {
 		}
 	}
 
+	// Include hidden-column timestamps as a virtual timestamp column when present.
+	const virtualTsCol = maxCols
+	if (rowTimestamps && rowTimestamps[0] == null) {
+		for (let ri = 1; ri < rows.length; ri++) {
+			if (rowTimestamps[ri] != null) {
+				tsCounts[virtualTsCol] = (tsCounts[virtualTsCol] ?? 0) + 1
+			}
+		}
+	}
+
 	let lastNonEmptyRowIndex = -1
 	for (let ri = rows.length - 1; ri >= 0; ri--) {
-		if (rows[ri].some((cell) => cell.ts != null || cell.value.trim() !== '')) {
+		if (
+			rowTimestamps?.[ri] != null ||
+			rows[ri].some((cell) => cell.ts != null || cell.value.trim() !== '')
+		) {
 			lastNonEmptyRowIndex = ri
 			break
 		}
@@ -98,8 +118,12 @@ export function resolveSheetHeaders(rows: HeaderCellLike[][]): {
 				primaryTsCols.push(ci)
 			}
 		}
+		const hasVirtualTs = primaryTsCols.includes(virtualTsCol)
 		const firstTsRow = rows.findIndex(
-			(row, ri) => ri >= 1 && primaryTsCols.some((ci) => row[ci]?.ts != null),
+			(row, ri) =>
+				ri >= 1 &&
+				(primaryTsCols.some((ci) => ci !== virtualTsCol && row[ci]?.ts != null) ||
+					(hasVirtualTs && rowTimestamps?.[ri] != null)),
 		)
 		if (firstTsRow !== -1 && (maxTsCount >= 2 || firstTsRow >= lastNonEmptyRowIndex)) {
 			hasTimestampBoundary = true
@@ -108,13 +132,28 @@ export function resolveSheetHeaders(rows: HeaderCellLike[][]): {
 	}
 
 	// Pass 1: find primary header row with the most meaningful text labels.
+	// Without a timestamp boundary, only scan past Row 0 if Row 0 looks blank or like a
+	// single-cell banner, and stop at the first multi-column header row — otherwise a data
+	// row filling an untitled/optional column could outscore the real header. Secondary
+	// headers echoing the primary header are still handled in Pass 2.
 	let baseRowIndex = 0
 	let baseScore = headerTextCellCount(rows[0])
-	for (let ri = 1; ri < candidateEnd; ri++) {
-		const score = headerTextCellCount(rows[ri])
-		if (score > baseScore) {
-			baseRowIndex = ri
-			baseScore = score
+	if (hasTimestampBoundary) {
+		for (let ri = 1; ri < candidateEnd; ri++) {
+			const score = headerTextCellCount(rows[ri])
+			if (score > baseScore) {
+				baseRowIndex = ri
+				baseScore = score
+			}
+		}
+	} else if (baseScore < 2) {
+		for (let ri = 1; ri < candidateEnd; ri++) {
+			const score = headerTextCellCount(rows[ri])
+			if (score > baseScore) {
+				baseRowIndex = ri
+				baseScore = score
+				if (baseScore >= 2) break
+			}
 		}
 	}
 

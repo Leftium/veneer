@@ -170,7 +170,7 @@ export function getDancersFromSheetData(
 		name: row[ci.name]?.render ?? '',
 		role: dancerRole(row[ci.role]?.value ?? row[ci.role]?.render ?? '', extra.dancerList),
 		index: i,
-		ts: row.find((cell: any) => cell?.ts != null)?.ts ?? null,
+		ts: row.find((cell: any) => cell?.ts != null)?.ts ?? (row as any)._ts ?? null,
 		wish: row[ci.wish]?.render || undefined,
 		paid: !!row[ci.paid]?.render,
 	}))

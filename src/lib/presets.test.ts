@@ -19,6 +19,7 @@ describe('domain presets', () => {
 		['xn--pg3bl5ba.com', 'vivimil'],
 		['party.leftium.com', 'party'],
 		['bbq.leftium.com', 'bbq'],
+		['inb.leftium.com', 'inb'],
 	])('preserves %s as %s', (hostname, name) => {
 		expect(resolvePresetName(hostname)).toBe(name)
 		expect(PRESETS).toHaveProperty(name)

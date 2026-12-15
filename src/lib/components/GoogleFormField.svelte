@@ -78,8 +78,17 @@
 		return result
 	}
 
-	function normalizeTitle(title: string) {
-		return title?.trim()?.toLowerCase().replace(/\s+/g, '_')
+	// Promote description to label text when a form question has no title
+	const hasTitle = $derived(!!field.title?.trim())
+	const displayTitle = $derived(hasTitle ? field.title : (field.description ?? ''))
+	const displayBilingualTitle = $derived(
+		hasTitle ? field.bilingualTitle : field.bilingualDescription,
+	)
+	const displayDescription = $derived(hasTitle ? (field.description ?? '') : '')
+	const displayBilingualDescription = $derived(hasTitle ? field.bilingualDescription : undefined)
+
+	function normalizeTitle(title?: string | null) {
+		return title?.trim()?.toLowerCase().replace(/\s+/g, '_') || ''
 	}
 
 	function imgSrc(url?: string) {
@@ -91,22 +100,26 @@
 		const storedValues = store.get('storedValues') || { byId: {}, byTitle: {} }
 
 		storedValues.byId[field.id] = storeValue
-		storedValues.byTitle[normalizeTitle(field.title)] = storeValue
+		const titleKey = normalizeTitle(field.title)
+		if (titleKey) {
+			storedValues.byTitle[titleKey] = storeValue
+		}
 
 		store.set('storedValues', storedValues)
 	}
 
 	onMount(() => {
 		const storedValues = store.get('storedValues') || { byId: {}, byTitle: {} }
+		const titleKey = normalizeTitle(field.title)
 
 		if (field.type === 'CHECKBOXES') {
 			group = (
 				storedValues.byId[field.id]?.split(', ') ||
-				storedValues.byTitle[normalizeTitle(field.title)]?.split(', ') ||
+				(titleKey ? storedValues.byTitle[titleKey]?.split(', ') : undefined) ||
 				[]
 			).filter(Boolean)
 		} else {
-			value = storedValues.byId[field.id] || storedValues.byTitle[normalizeTitle(field.title)]
+			value = storedValues.byId[field.id] || (titleKey ? storedValues.byTitle[titleKey] : '') || ''
 		}
 
 		mounted = true
@@ -162,8 +175,8 @@
 			{#if field.required}
 				<span class="required-mark">*</span>
 			{/if}
-			{@html parseMarkdown(localeText(field.bilingualTitle, locale, field.title))}
-			{#if field.bilingualTitle}<button
+			{@html parseMarkdown(localeText(displayBilingualTitle, locale, displayTitle))}
+			{#if displayBilingualTitle}<button
 					type="button"
 					class="lang-toggle"
 					class:toggled={titleToggled}
@@ -171,14 +184,16 @@
 						e.stopPropagation()
 						titleToggled = !titleToggled
 					}}>🌐</button
-				><span class="lang-alt">{otherLang(field.bilingualTitle)}</span>{/if}
-			<div>
-				<small>
-					{@html parseMarkdown(
-						localeText(field.bilingualDescription, locale, field.description ?? ''),
-					)}
-				</small>
-			</div>
+				><span class="lang-alt">{otherLang(displayBilingualTitle)}</span>{/if}
+			{#if displayDescription}
+				<div>
+					<small>
+						{@html parseMarkdown(
+							localeText(displayBilingualDescription, locale, displayDescription),
+						)}
+					</small>
+				</div>
+			{/if}
 		</label>
 		{#if field.imgUrl}
 			<center class="question-image">
@@ -208,8 +223,8 @@
 			{#if field.required}
 				<span class="required-mark">*</span>
 			{/if}
-			{@html parseMarkdown(localeText(field.bilingualTitle, locale, field.title))}
-			{#if field.bilingualTitle}<button
+			{@html parseMarkdown(localeText(displayBilingualTitle, locale, displayTitle))}
+			{#if displayBilingualTitle}<button
 					type="button"
 					class="lang-toggle"
 					class:toggled={titleToggled}
@@ -217,14 +232,16 @@
 						e.stopPropagation()
 						titleToggled = !titleToggled
 					}}>🌐</button
-				><span class="lang-alt">{otherLang(field.bilingualTitle)}</span>{/if}
-			<div>
-				<small>
-					{@html parseMarkdown(
-						localeText(field.bilingualDescription, locale, field.description ?? ''),
-					)}
-				</small>
-			</div>
+				><span class="lang-alt">{otherLang(displayBilingualTitle)}</span>{/if}
+			{#if displayDescription}
+				<div>
+					<small>
+						{@html parseMarkdown(
+							localeText(displayBilingualDescription, locale, displayDescription),
+						)}
+					</small>
+				</div>
+			{/if}
 		</label>
 		{#if field.imgUrl}
 			<center class="question-image">
@@ -249,8 +266,8 @@
 			{#if field.required}
 				<span class="required-mark">*</span>
 			{/if}
-			{@html parseMarkdown(localeText(field.bilingualTitle, locale, field.title))}
-			{#if field.bilingualTitle}<button
+			{@html parseMarkdown(localeText(displayBilingualTitle, locale, displayTitle))}
+			{#if displayBilingualTitle}<button
 					type="button"
 					class="lang-toggle"
 					class:toggled={titleToggled}
@@ -258,14 +275,16 @@
 						e.stopPropagation()
 						titleToggled = !titleToggled
 					}}>🌐</button
-				><span class="lang-alt">{otherLang(field.bilingualTitle)}</span>{/if}
-			<div>
-				<small>
-					{@html parseMarkdown(
-						localeText(field.bilingualDescription, locale, field.description ?? ''),
-					)}
-				</small>
-			</div>
+				><span class="lang-alt">{otherLang(displayBilingualTitle)}</span>{/if}
+			{#if displayDescription}
+				<div>
+					<small>
+						{@html parseMarkdown(
+							localeText(displayBilingualDescription, locale, displayDescription),
+						)}
+					</small>
+				</div>
+			{/if}
 		</label>
 		{#if field.imgUrl}
 			<center class="question-image">
